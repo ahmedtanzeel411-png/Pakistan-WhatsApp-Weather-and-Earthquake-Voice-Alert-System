@@ -1,0 +1,812 @@
+{
+  "name": "Pakistan WhatsApp Weather and Earthquake Voice Alert System",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "id": "1e4030a0-8c7e-4204-b501-40bc92fba1e8",
+      "name": "Morning 8 AM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2864,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 20
+            }
+          ]
+        }
+      },
+      "id": "635d87a0-cff6-4dca-a86d-baafde2d5b25",
+      "name": "Evening 8 PM Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2864,
+        1696
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "earthquake-alert",
+        "options": {}
+      },
+      "id": "09233274-017f-46f7-b555-499b6c918f83",
+      "name": "Earthquake Alert Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2864,
+        2064
+      ],
+      "webhookId": "52fa8dc1-a1fc-4ba4-b2fb-098adcad8f8d"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id-1",
+              "name": "openWeatherApiKey",
+              "value": "ad89521990dbacf0fec2c990de89239d",
+              "type": "string"
+            },
+            {
+              "id": "id-2",
+              "name": "ttsApiUrl",
+              "value": "http://api.voicerss.org/",
+              "type": "string"
+            },
+            {
+              "id": "id-3",
+              "name": "ttsApiKey",
+              "value": "cef6a099024d444e94dff11c24f70bda",
+              "type": "string"
+            },
+            {
+              "id": "id-4",
+              "name": "usgsApiUrl",
+              "value": "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_hour.geojson",
+              "type": "string"
+            },
+            {
+              "id": "id-5",
+              "name": "voiceRssApiKey",
+              "value": "cef6a099024d444e94dff11c24f70bda",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "737b65e2-030e-4cef-a41d-7926867aba84",
+      "name": "Workflow Configuration",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2416,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "id-1",
+              "name": "cities",
+              "value": "[\"Karachi\", \"Lahore\", \"Islamabad\", \"Rawalpindi\", \"Faisalabad\", \"Peshawar\", \"Quetta\", \"Multan\", \"Hyderabad\", \"Gujranwala\", \"Sialkot\", \"Bahawalpur\", \"Sargodha\", \"Sukkur\", \"Larkana\", \"Sheikhupura\", \"Jhang\", \"Rahim Yar Khan\", \"Muzaffarabad\", \"Gilgit\"]",
+              "type": "array"
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "fd57bbe0-c637-462f-95e7-1c5a7a284d32",
+      "name": "Pakistan Cities List",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -2192,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the cities array from the previous node\nconst citiesArray = $input.first().json.cities;\n\n// Get the API key from Workflow Configuration node\nconst apiKey = $('Workflow Configuration').item.json.openWeatherApiKey;\n\n// Create an array of items with city name and API URL\nconst items = citiesArray.map(cityName => {\n  const apiUrl = `https://api.openweathermap.org/data/2.5/weather?q=${cityName},PK&appid=${apiKey}&units=metric`;\n  \n  return {\n    json: {\n      city: cityName,\n      apiUrl: apiUrl\n    }\n  };\n});\n\nreturn items;"
+      },
+      "id": "ad6c22e1-9b79-45db-bd23-66e1337c67e8",
+      "name": "Prepare Weather API Requests",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1968,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.apiUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "87f10934-329b-4f99-99aa-f27bf47047f3",
+      "name": "Fetch Weather Data",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1744,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Format morning weather messages in Urdu and English\nconst item = $input.item.json;\n\n// Extract weather data\nconst city = item.name || 'Unknown';\nconst temp = Math.round(item.main?.temp || 0);\nconst feelsLike = Math.round(item.main?.feels_like || 0);\nconst condition = item.weather?.[0]?.description || 'unknown';\nconst humidity = item.main?.humidity || 0;\nconst windSpeed = Math.round(item.wind?.speed * 3.6 || 0); // Convert m/s to km/h\nconst visibility = Math.round((item.visibility || 0) / 1000); // Convert to km\nconst rain = item.rain?.['1h'] || 0;\n\n// Check for smog/fog conditions\nconst hasSmog = visibility < 2 || condition.includes('fog') || condition.includes('mist') || condition.includes('haze');\nconst hasRain = rain > 0 || condition.includes('rain');\nconst isHot = temp > 35;\nconst isCold = temp < 10;\n\n// Format Urdu message\nlet urduMessage = `صبح بخیر! ${city} کا موسم:\\n\\n`;\nurduMessage += `🌡️ درجہ حرارت: ${temp}°C (محسوس ہوتا ہے ${feelsLike}°C)\\n`;\nurduMessage += `☁️ موسم: ${condition}\\n`;\nurduMessage += `💨 ہوا کی رفتار: ${windSpeed} کلومیٹر فی گھنٹہ\\n`;\nurduMessage += `💧 نمی: ${humidity}%\\n`;\nurduMessage += `👁️ مرئیت: ${visibility} کلومیٹر\\n\\n`;\n\nif (hasSmog) {\n  urduMessage += `⚠️ سموگ/دھند کی وارنگ: مرئیت کم ہے۔ احتیاط سے گاڑی چلائیں اور ماسک پہنیں۔\\n\\n`;\n}\n\nif (hasRain) {\n  urduMessage += `🌧️ بارش کی پیشگوئی: آج بارش کا امکان ہے۔ چھتری ساتھ رکھیں۔\\n\\n`;\n}\n\nif (isHot) {\n  urduMessage += `🔥 احتیاطی تدابیر: آج بہت گرمی ہے۔ پانی زیادہ پیئیں اور دھوپ سے بچیں۔\\n`;\n} else if (isCold) {\n  urduMessage += `❄️ احتیاطی تدابیر: آج ٹھنڈ ہے۔ گرم کپڑے پہنیں۔\\n`;\n} else {\n  urduMessage += `✅ احتیاطی تدابیر: موسم خوشگوار ہے۔ اپنا خیال رکھیں۔\\n`;\n}\n\n// Format English message\nlet englishMessage = `Good Morning! Weather in ${city}:\\n\\n`;\nenglishMessage += `🌡️ Temperature: ${temp}°C (Feels like ${feelsLike}°C)\\n`;\nenglishMessage += `☁️ Conditions: ${condition}\\n`;\nenglishMessage += `💨 Wind Speed: ${windSpeed} km/h\\n`;\nenglishMessage += `💧 Humidity: ${humidity}%\\n`;\nenglishMessage += `👁️ Visibility: ${visibility} km\\n\\n`;\n\nif (hasSmog) {\n  englishMessage += `⚠️ Smog/Fog Alert: Low visibility. Drive carefully and wear a mask.\\n\\n`;\n}\n\nif (hasRain) {\n  englishMessage += `🌧️ Rain Forecast: Rain expected today. Carry an umbrella.\\n\\n`;\n}\n\nif (isHot) {\n  englishMessage += `🔥 Daily Precautions: Very hot today. Stay hydrated and avoid direct sunlight.\\n`;\n} else if (isCold) {\n  englishMessage += `❄️ Daily Precautions: Cold weather. Wear warm clothes.\\n`;\n} else {\n  englishMessage += `✅ Daily Precautions: Pleasant weather. Take care and have a great day!\\n`;\n}\n\nreturn {\n  json: {\n    city: city,\n    urduMessage: urduMessage,\n    englishMessage: englishMessage,\n    temperature: temp,\n    condition: condition,\n    hasSmog: hasSmog,\n    hasRain: hasRain\n  }\n};"
+      },
+      "id": "8030bdac-8f99-4ed2-8825-4687dfd166b1",
+      "name": "Format Morning Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1296,
+        1456
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Format evening weather messages in Urdu and English\nconst weatherData = $input.item.json;\n\n// Extract weather information\nconst city = weatherData.name || 'Unknown';\nconst temp = Math.round(weatherData.main.temp);\nconst feelsLike = Math.round(weatherData.main.feels_like);\nconst tempMin = Math.round(weatherData.main.temp_min);\nconst tempMax = Math.round(weatherData.main.temp_max);\nconst humidity = weatherData.main.humidity;\nconst description = weatherData.weather[0].description;\nconst windSpeed = Math.round(weatherData.wind.speed * 3.6); // Convert m/s to km/h\n\n// Get current time for evening context\nconst now = new Date();\nconst currentHour = now.getHours();\n\n// Format Urdu message for evening\nconst urduMessage = `شام بخیر ${city}!\n\nموجودہ موسم:\n🌡️ درجہ حرارت: ${temp}°C (محسوس ہوتا ہے ${feelsLike}°C)\n🌙 رات کا کم سے کم: ${tempMin}°C\n☀️ کل صبح کا زیادہ سے زیادہ: ${tempMax}°C\n💧 نمی: ${humidity}%\n🌤️ حالت: ${description}\n💨 ہوا کی رفتار: ${windSpeed} کلومیٹر فی گھنٹہ\n\nرات کے لیے تیاری:\n${tempMin < 15 ? '⚠️ آج رات ٹھنڈی ہوگی، گرم کپڑے تیار رکھیں' : ''}\n${tempMin > 25 ? '⚠️ آج رات گرم رہے گی، پنکھا یا اے سی استعمال کریں' : ''}\n${humidity > 80 ? '⚠️ زیادہ نمی، کھڑکیاں کھلی رکھیں' : ''}\n${windSpeed > 30 ? '⚠️ تیز ہوائیں، کھڑکیاں بند کر لیں' : ''}\n\nکل کی صبح کے لیے:\n${tempMax > 35 ? '☀️ کل بہت گرم دن ہوگا، پانی کی بوتل ساتھ رکھیں' : ''}\n${tempMax < 20 ? '🧥 کل ٹھنڈا دن ہوگا، گرم کپڑے پہنیں' : ''}\n\nاللہ حافظ اور رات بخیر!`;\n\n// Format English message for evening\nconst englishMessage = `Good Evening ${city}!\n\nCurrent Weather:\n🌡️ Temperature: ${temp}°C (Feels like ${feelsLike}°C)\n🌙 Tonight's Low: ${tempMin}°C\n☀️ Tomorrow Morning's High: ${tempMax}°C\n💧 Humidity: ${humidity}%\n🌤️ Conditions: ${description}\n💨 Wind Speed: ${windSpeed} km/h\n\nTonight's Preparation:\n${tempMin < 15 ? '⚠️ Cold night ahead, keep warm clothes ready' : ''}\n${tempMin > 25 ? '⚠️ Warm night expected, use fan or AC' : ''}\n${humidity > 80 ? '⚠️ High humidity, keep windows open' : ''}\n${windSpeed > 30 ? '⚠️ Strong winds, secure windows' : ''}\n\nFor Tomorrow Morning:\n${tempMax > 35 ? '☀️ Very hot day expected, carry water bottle' : ''}\n${tempMax < 20 ? '🧥 Cool day ahead, wear warm clothes' : ''}\n\nGood night and stay safe!`;\n\nreturn {\n  json: {\n    city: city,\n    urduMessage: urduMessage,\n    englishMessage: englishMessage,\n    temperature: temp,\n    tempMin: tempMin,\n    tempMax: tempMax,\n    humidity: humidity,\n    windSpeed: windSpeed,\n    description: description\n  }\n};"
+      },
+      "id": "2b951327-2ce7-45b3-aedf-12674e5d6d97",
+      "name": "Format Evening Messages",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1296,
+        1744
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://api.voicerss.org/",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $('Workflow Configuration').first().json.voiceRssApiKey }}"
+            },
+            {
+              "name": "src",
+              "value": "={{ $json.urduMessage }}"
+            },
+            {
+              "name": "hl",
+              "value": "ur-pk"
+            },
+            {
+              "name": "c",
+              "value": "MP3"
+            },
+            {
+              "name": "f",
+              "value": "44khz_16bit_stereo"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "a048ffa5-dd6c-4404-b267-c9ec27e72fd8",
+      "name": "Convert to Voice - Urdu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1072,
+        1504
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://api.voicerss.org/",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $('Workflow Configuration').first().json.voiceRssApiKey }}"
+            },
+            {
+              "name": "src",
+              "value": "={{ $json.englishMessage }}"
+            },
+            {
+              "name": "hl",
+              "value": "en-us"
+            },
+            {
+              "name": "c",
+              "value": "MP3"
+            },
+            {
+              "name": "f",
+              "value": "44khz_16bit_stereo"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "b4ee97a3-4485-4703-be7e-1c64eea87ce3",
+      "name": "Convert to Voice - English",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1072,
+        1696
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "15556451942",
+        "recipientPhoneNumber": "+923097751650",
+        "messageType": "audio",
+        "mediaPath": "useMedian8n",
+        "additionalFields": {}
+      },
+      "id": "e54db941-af3b-4ea4-951b-bda5814d1863",
+      "name": "Send WhatsApp Voice Message",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        -624,
+        1600
+      ],
+      "webhookId": "aed5434c-184c-45e7-b14d-668f8e8c1168",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "AKThLhrkjZPwiopm",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "={{ $('Workflow Configuration').first().json.usgsApiUrl }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "0024c413-0ed6-44cc-b6b8-d91e5d9096de",
+      "name": "Monitor USGS Earthquake API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -2640,
+        2064
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "id-1",
+              "leftValue": "={{ $('Monitor USGS Earthquake API').item.json.properties.mag }}",
+              "rightValue": "4.0",
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8c65ac20-a716-481b-bcda-3359a570567e",
+      "name": "Check Magnitude Above 4.0",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2416,
+        2064
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Format earthquake alert messages in Urdu and English\nconst earthquake = $input.item.json;\n\n// Extract earthquake data\nconst magnitude = earthquake.properties.mag;\nconst location = earthquake.properties.place;\nconst depth = earthquake.geometry.coordinates[2]; // depth in km\nconst time = new Date(earthquake.properties.time);\nconst timeString = time.toLocaleString('en-US', { timeZone: 'Asia/Karachi' });\n\n// Format Urdu message\nconst urduMessage = `🚨 فوری زلزلہ الرٹ 🚨\n\nشدت: ${magnitude} ریکٹر اسکیل\nمقام: ${location}\nگہرائی: ${depth.toFixed(1)} کلومیٹر\nوقت: ${timeString}\n\n⚠️ حفاظتی ہدایات:\n• اگر آپ عمارت کے اندر ہیں تو کسی مضبوط میز کے نیچے چھپ جائیں\n• کھڑکیوں اور شیشوں سے دور رہیں\n• اگر باہر ہیں تو کھلی جگہ پر جائیں\n• عمارتوں اور بجلی کی تاروں سے دور رہیں\n• پرسکون رہیں اور گھبرائیں نہیں\n\nاللہ سب کو محفوظ رکھے۔`;\n\n// Format English message\nconst englishMessage = `🚨 URGENT EARTHQUAKE ALERT 🚨\n\nMagnitude: ${magnitude} on Richter Scale\nLocation: ${location}\nDepth: ${depth.toFixed(1)} km\nTime: ${timeString}\n\n⚠️ Safety Instructions:\n• If indoors, take cover under a sturdy table\n• Stay away from windows and glass\n• If outdoors, move to an open area\n• Stay away from buildings and power lines\n• Stay calm and do not panic\n\nStay safe and alert!`;\n\nreturn {\n  json: {\n    urduMessage: urduMessage,\n    englishMessage: englishMessage,\n    magnitude: magnitude,\n    location: location,\n    depth: depth,\n    time: timeString\n  }\n};"
+      },
+      "id": "c988b3ae-64a4-404f-9eda-59a580406aef",
+      "name": "Format Earthquake Alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2192,
+        2064
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://api.voicerss.org/",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $('Workflow Configuration').first().json.voiceRssApiKey }}"
+            },
+            {
+              "name": "src",
+              "value": "={{ $json.urduMessage }}"
+            },
+            {
+              "name": "hl",
+              "value": "ur-pk"
+            },
+            {
+              "name": "c",
+              "value": "MP3"
+            },
+            {
+              "name": "f",
+              "value": "44khz_16bit_stereo"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "3732355c-fb08-4290-8993-9b795b49930a",
+      "name": "Convert Earthquake Alert to Voice - Urdu",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1968,
+        1968
+      ]
+    },
+    {
+      "parameters": {
+        "url": "http://api.voicerss.org/",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $('Workflow Configuration').first().json.voiceRssApiKey }}"
+            },
+            {
+              "name": "src",
+              "value": "={{ $json.englishMessage }}"
+            },
+            {
+              "name": "hl",
+              "value": "en-us"
+            },
+            {
+              "name": "c",
+              "value": "MP3"
+            },
+            {
+              "name": "f",
+              "value": "44khz_16bit_stereo"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "1b8dda1c-0a48-48f7-92b0-2c1d1255dff1",
+      "name": "Convert Earthquake Alert to Voice - English",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.3,
+      "position": [
+        -1968,
+        2160
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "send",
+        "phoneNumberId": "15556451942",
+        "recipientPhoneNumber": "+923097751650",
+        "messageType": "audio",
+        "mediaPath": "useMedian8n",
+        "additionalFields": {}
+      },
+      "id": "ffdba3e3-c48e-423a-95a8-456b8a7de035",
+      "name": "Send Earthquake Alert via WhatsApp",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1.1,
+      "position": [
+        -1520,
+        2064
+      ],
+      "webhookId": "958ce51b-5bb2-4344-882b-86e728178598",
+      "credentials": {
+        "whatsAppApi": {
+          "id": "AKThLhrkjZPwiopm",
+          "name": "WhatsApp account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "e1eed1e9-f46c-458b-af54-a8fcc94419bb",
+      "name": "Merge Morning and Evening Triggers",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -2640,
+        1600
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "id": "id-1",
+              "leftValue": "={{ new Date().getHours() }}",
+              "rightValue": "12",
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d97fe254-8743-4ca6-9aec-cb9e02678fd2",
+      "name": "Check Time of Day",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1520,
+        1600
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "4b8dcf2a-8326-4595-9bf4-0dc3f5cde279",
+      "name": "Merge Voice Messages",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -848,
+        1600
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "5d32b6df-04ec-4fdc-8e64-258341c05a1d",
+      "name": "Merge Earthquake Voice Messages",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        -1744,
+        2064
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Morning 8 AM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Merge Morning and Evening Triggers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evening 8 PM Trigger": {
+      "main": [
+        [
+          {
+            "node": "Merge Morning and Evening Triggers",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Morning and Evening Triggers": {
+      "main": [
+        [
+          {
+            "node": "Workflow Configuration",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Configuration": {
+      "main": [
+        [
+          {
+            "node": "Pakistan Cities List",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pakistan Cities List": {
+      "main": [
+        [
+          {
+            "node": "Prepare Weather API Requests",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Weather API Requests": {
+      "main": [
+        [
+          {
+            "node": "Fetch Weather Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Weather Data": {
+      "main": [
+        [
+          {
+            "node": "Check Time of Day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Time of Day": {
+      "main": [
+        [
+          {
+            "node": "Format Morning Messages",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Format Evening Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Morning Messages": {
+      "main": [
+        [
+          {
+            "node": "Convert to Voice - Urdu",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Convert to Voice - English",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Evening Messages": {
+      "main": [
+        [
+          {
+            "node": "Convert to Voice - Urdu",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Convert to Voice - English",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to Voice - Urdu": {
+      "main": [
+        [
+          {
+            "node": "Merge Voice Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert to Voice - English": {
+      "main": [
+        [
+          {
+            "node": "Merge Voice Messages",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Voice Messages": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp Voice Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Earthquake Alert Trigger": {
+      "main": [
+        [
+          {
+            "node": "Monitor USGS Earthquake API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitor USGS Earthquake API": {
+      "main": [
+        [
+          {
+            "node": "Check Magnitude Above 4.0",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Magnitude Above 4.0": {
+      "main": [
+        [
+          {
+            "node": "Format Earthquake Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Earthquake Alert": {
+      "main": [
+        [
+          {
+            "node": "Convert Earthquake Alert to Voice - Urdu",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Convert Earthquake Alert to Voice - English",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert Earthquake Alert to Voice - Urdu": {
+      "main": [
+        [
+          {
+            "node": "Merge Earthquake Voice Messages",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert Earthquake Alert to Voice - English": {
+      "main": [
+        [
+          {
+            "node": "Merge Earthquake Voice Messages",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Earthquake Voice Messages": {
+      "main": [
+        [
+          {
+            "node": "Send Earthquake Alert via WhatsApp",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner",
+    "executionTimeout": -1,
+    "availableInMCP": false
+  },
+  "versionId": "fb5a95be-f9c0-473a-a052-af78b4a45df2",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "2db303e9150f2d9076a9e390ef234e5a2d5631eafd66ef34694882300080b9d7"
+  },
+  "id": "Qg1WsYsrvTAw17KJ",
+  "tags": []
+}
